@@ -34,7 +34,9 @@ export function maskPhone(v: string) {
   return d.replace(/(\d{2})(\d)/, "($1) $2").replace(/(\d{5})(\d)/, "$1-$2");
 }
 export function maskCep(v: string) {
-  return onlyDigits(v).slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2");
+  return onlyDigits(v)
+    .slice(0, 8)
+    .replace(/(\d{5})(\d)/, "$1-$2");
 }
 
 /** Validates CPF format and check digits. */
@@ -48,4 +50,74 @@ export function isValidCpf(v: string): boolean {
     return r === 10 ? 0 : r;
   };
   return calc(9) === Number(d[9]) && calc(10) === Number(d[10]);
+}
+
+export const STATUS_LABEL: Record<TicketStatus, string> = {
+  waiting: "Aguardando",
+  called: "Em atendimento",
+  done: "Finalizado",
+  no_show: "Não compareceu",
+  cancelled: "Cancelada",
+};
+
+/** E-mail usado para tutores cadastrados presencialmente pela equipe, sem e-mail informado. */
+export const WALK_IN_EMAIL_DOMAIN = "presencial.aba.invalid";
+
+export function isWalkInEmail(email: string | null | undefined): boolean {
+  return !!email && email.toLowerCase().endsWith(`@${WALK_IN_EMAIL_DOMAIN}`);
+}
+
+/** jo***@gmail.com — mostra só o começo do e-mail para não expor a conta de outra pessoa. */
+export function maskEmail(email: string): string {
+  const [user = "", domain = ""] = email.split("@");
+  if (!domain) return "***";
+  const shown = user.slice(0, Math.min(2, Math.max(1, user.length - 1)));
+  return `${shown}***@${domain}`;
+}
+
+/** 12345678909 -> 123.456.789-09 */
+export function formatCpf(digits: string): string {
+  return maskCpf(digits);
+}
+
+export type ProfileLike = {
+  name?: string | null;
+  cpf?: string | null;
+  phone?: string | null;
+  cep?: string | null;
+  street?: string | null;
+  number?: string | null;
+  neighborhood?: string | null;
+  doc_path?: string | null;
+};
+
+/** O tutor só pode retirar senha com todos os dados e o documento enviados. */
+export function isProfileComplete(t: ProfileLike | null | undefined): boolean {
+  if (!t) return false;
+  const filled = (v?: string | null) => !!v && v.trim().length > 0;
+  return (
+    filled(t.name) &&
+    isValidCpf(t.cpf ?? "") &&
+    filled(t.phone) &&
+    filled(t.cep) &&
+    filled(t.street) &&
+    filled(t.number) &&
+    filled(t.neighborhood) &&
+    filled(t.doc_path)
+  );
+}
+
+export const ACTIVE_STATUSES: TicketStatus[] = ["waiting", "called"];
+
+/** Traduz erros comuns do banco para mensagens claras. */
+export function friendlyDbError(
+  err: { message?: string; code?: string } | null | undefined,
+): string {
+  if (!err) return "Erro inesperado";
+  if (err.code === "23505") {
+    if ((err.message ?? "").includes("cpf")) return "Este CPF já possui cadastro.";
+    return "Já existe um registro com esses dados.";
+  }
+  if (err.code === "42501") return "Você não tem permissão para fazer isso.";
+  return err.message || "Erro inesperado";
 }

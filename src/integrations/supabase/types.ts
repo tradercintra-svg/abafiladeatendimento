@@ -16,30 +16,107 @@ export type Database = {
     Tables: {
       animals: {
         Row: {
+          active: boolean
+          animal_rg: string | null
+          birth_date: string | null
+          breed_id: string | null
+          coat_id: string | null
           created_at: string
+          has_pedigree: boolean | null
           id: string
+          microchip: string | null
           name: string
+          neutered: boolean | null
+          notes: string | null
+          origin_id: string | null
+          pedigree_number: string | null
+          photo_path: string | null
+          sex: string | null
+          size_id: string | null
           species: string
+          tags: string[]
           tutor_id: string
           updated_at: string
+          weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
+          active?: boolean
+          animal_rg?: string | null
+          birth_date?: string | null
+          breed_id?: string | null
+          coat_id?: string | null
           created_at?: string
+          has_pedigree?: boolean | null
           id?: string
+          microchip?: string | null
           name: string
+          neutered?: boolean | null
+          notes?: string | null
+          origin_id?: string | null
+          pedigree_number?: string | null
+          photo_path?: string | null
+          sex?: string | null
+          size_id?: string | null
           species: string
+          tags?: string[]
           tutor_id: string
           updated_at?: string
+          weight_kg?: number | null
         }
         Update: {
+          active?: boolean
+          animal_rg?: string | null
+          birth_date?: string | null
+          breed_id?: string | null
+          coat_id?: string | null
           created_at?: string
+          has_pedigree?: boolean | null
           id?: string
+          microchip?: string | null
           name?: string
+          neutered?: boolean | null
+          notes?: string | null
+          origin_id?: string | null
+          pedigree_number?: string | null
+          photo_path?: string | null
+          sex?: string | null
+          size_id?: string | null
           species?: string
+          tags?: string[]
           tutor_id?: string
           updated_at?: string
+          weight_kg?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "animals_breed_id_fkey"
+            columns: ["breed_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "animals_coat_id_fkey"
+            columns: ["coat_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "animals_origin_id_fkey"
+            columns: ["origin_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "animals_size_id_fkey"
+            columns: ["size_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "animals_tutor_id_fkey"
             columns: ["tutor_id"]
@@ -49,11 +126,40 @@ export type Database = {
           },
         ]
       }
+      catalog_items: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          kind: string
+          name: string
+          species: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind: string
+          name: string
+          species?: string | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind?: string
+          name?: string
+          species?: string | null
+        }
+        Relationships: []
+      }
       settings: {
         Row: {
           avg_minutes: number
           id: number
         }
+        ComputedFields: never
         Insert: {
           avg_minutes?: number
           id?: number
@@ -87,6 +193,7 @@ export type Database = {
           tutor_id: string | null
           tutor_name: string
         }
+        ComputedFields: never
         Insert: {
           access_token?: string
           animal_id?: string | null
@@ -148,8 +255,52 @@ export type Database = {
           },
         ]
       }
+      tutor_contacts: {
+        Row: {
+          created_at: string
+          id: string
+          is_primary: boolean
+          notes: string | null
+          notify: boolean
+          tutor_id: string
+          type: string
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          notes?: string | null
+          notify?: boolean
+          tutor_id: string
+          type?: string
+          value: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          notes?: string | null
+          notify?: boolean
+          tutor_id?: string
+          type?: string
+          value?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tutor_contacts_tutor_id_fkey"
+            columns: ["tutor_id"]
+            isOneToOne: false
+            referencedRelation: "tutors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tutors: {
         Row: {
+          active: boolean
+          birth_date: string | null
           cep: string | null
           cpf: string
           created_at: string
@@ -157,13 +308,20 @@ export type Database = {
           id: string
           name: string | null
           neighborhood: string | null
+          notes: string | null
           number: string | null
           phone: string | null
+          referral_id: string | null
+          rg: string | null
           street: string | null
+          tags: string[]
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
+          active?: boolean
+          birth_date?: string | null
           cep?: string | null
           cpf: string
           created_at?: string
@@ -171,13 +329,19 @@ export type Database = {
           id?: string
           name?: string | null
           neighborhood?: string | null
+          notes?: string | null
           number?: string | null
           phone?: string | null
+          referral_id?: string | null
+          rg?: string | null
           street?: string | null
+          tags?: string[]
           updated_at?: string
           user_id: string
         }
         Update: {
+          active?: boolean
+          birth_date?: string | null
           cep?: string | null
           cpf?: string
           created_at?: string
@@ -185,13 +349,25 @@ export type Database = {
           id?: string
           name?: string | null
           neighborhood?: string | null
+          notes?: string | null
           number?: string | null
           phone?: string | null
+          referral_id?: string | null
+          rg?: string | null
           street?: string | null
+          tags?: string[]
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "tutors_referral_id_fkey"
+            columns: ["referral_id"]
+            isOneToOne: false
+            referencedRelation: "catalog_items"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -199,6 +375,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -216,9 +393,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      admin_exists: { Args: never; Returns: boolean }
+      admin_exists: { Args: Record<PropertyKey, never>; Returns: boolean }
       cancel_my_ticket: { Args: { p_ticket_id: string }; Returns: boolean }
-      claim_first_admin: { Args: never; Returns: boolean }
+      claim_first_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       create_ticket: {
         Args: { p_animal_id: string; p_service: string }
         Returns: {
@@ -243,6 +420,10 @@ export type Database = {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
+        Returns: boolean
+      }
+      is_privileged_caller: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
       is_staff_or_admin: { Args: { _user_id: string }; Returns: boolean }

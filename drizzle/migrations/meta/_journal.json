@@ -29,6 +29,13 @@
       "when": 1795643477091,
       "tag": "0003_tutors_animals_rpcs_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796134203163,
+      "tag": "0004_catalog_contacts_animal_details",
+      "breakpoints": true
     }
   ]
 }

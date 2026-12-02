@@ -1,17 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useQueryClient } from "@tanstack/react-query";
-import { Camera, CheckCircle2, FileText, ImagePlus, Loader2, TriangleAlert } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Camera, CheckCircle2, FileText, ImagePlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { ContactsEditor } from "@/components/ContactsEditor";
+import { TutorFields, tutorToForm, type TutorFormState } from "@/components/TutorFields";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { saveTutorProfile } from "@/lib/tutor.functions";
+import { itemsOf, useCatalog } from "@/lib/catalog";
+import { saveContacts, type ContactDraft } from "@/lib/contacts";
 import { DOC_TYPES, MAX_DOC_BYTES, docExt } from "@/lib/documents";
-import { isValidCpf, maskCep, maskCpf, maskPhone } from "@/lib/queue";
+import { isValidCpf } from "@/lib/queue";
+import { saveTutorProfile } from "@/lib/tutor.functions";
 
 type Dup = { maskedEmail: string | null; walkIn: boolean } | null;
 
@@ -28,20 +31,41 @@ export function ProfileForm({
 }) {
   const qc = useQueryClient();
   const save = useServerFn(saveTutorProfile);
-  const [f, setF] = useState({
-    name: tutor?.name ?? "",
-    cpf: maskCpf(tutor?.cpf ?? ""),
-    phone: tutor?.phone ?? "",
-    cep: tutor?.cep ?? "",
-    street: tutor?.street ?? "",
-    number: tutor?.number ?? "",
-    neighborhood: tutor?.neighborhood ?? "",
-  });
+  const catalog = useCatalog();
+  const [f, setF] = useState<TutorFormState>(() => tutorToForm(tutor));
+  const [contacts, setContacts] = useState<ContactDraft[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dup, setDup] = useState<Dup>(null);
-  const cpfLocked = !!tutor;
+
+  const saved = useQuery({
+    queryKey: ["contacts", tutor?.id],
+    enabled: !!tutor,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tutor_contacts")
+        .select("*")
+        .eq("tutor_id", tutor!.id)
+        .order("created_at");
+      if (error) throw error;
+      return data;
+    },
+  });
+  useEffect(() => {
+    if (saved.data) {
+      setContacts(
+        saved.data.map((c) => ({
+          id: c.id,
+          type: c.type as ContactDraft["type"],
+          value: c.value,
+          notes: c.notes ?? "",
+          notify: c.notify,
+          is_primary: c.is_primary,
+        })),
+      );
+    }
+  }, [saved.data]);
 
   useEffect(
     () => () => {
@@ -49,17 +73,6 @@ export function ProfileForm({
     },
     [preview],
   );
-
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    let v = e.target.value;
-    if (k === "cpf") {
-      v = maskCpf(v);
-      setDup(null);
-    }
-    if (k === "phone") v = maskPhone(v);
-    if (k === "cep") v = maskCep(v);
-    setF((p) => ({ ...p, [k]: v }));
-  };
 
   const pick = (fl: File | undefined) => {
     if (!fl) return;
@@ -74,8 +87,6 @@ export function ProfileForm({
     setFile(fl);
     setPreview(fl.type.startsWith("image/") ? URL.createObjectURL(fl) : null);
   };
-
-  const cpfInvalid = f.cpf.length === 14 && !isValidCpf(f.cpf);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -111,7 +122,9 @@ export function ProfileForm({
         setDup({ maskedEmail: res.maskedEmail, walkIn: res.walkIn });
         return;
       }
+      if (saved.isSuccess || !tutor) await saveContacts(res.id, contacts);
       await qc.invalidateQueries({ queryKey: ["tutor"] });
+      await qc.invalidateQueries({ queryKey: ["contacts"] });
       toast.success("Cadastro salvo!");
       setFile(null);
       setPreview(null);
@@ -123,101 +136,48 @@ export function ProfileForm({
     }
   }
 
-  return (
-    <form onSubmit={onSubmit} className="grid gap-4">
-      <Field label="Nome completo" id="name">
-        <Input id="name" required value={f.name} onChange={set("name")} autoComplete="name" />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          label="CPF"
-          id="cpf"
-          error={cpfInvalid ? "CPF inválido" : undefined}
-          hint={
-            cpfLocked
-              ? "O CPF não pode ser alterado. Se estiver errado, procure a equipe da ABA."
-              : undefined
-          }
-        >
-          <Input
-            id="cpf"
-            required
-            inputMode="numeric"
-            placeholder="000.000.000-00"
-            value={f.cpf}
-            onChange={set("cpf")}
-            aria-invalid={cpfInvalid || !!dup}
-            disabled={cpfLocked}
-          />
-        </Field>
-        <Field label="Telefone / WhatsApp" id="phone">
-          <Input
-            id="phone"
-            required
-            inputMode="tel"
-            placeholder="(17) 99999-9999"
-            value={f.phone}
-            onChange={set("phone")}
-            autoComplete="tel"
-          />
-        </Field>
-      </div>
-
-      {dup && (
-        <div
-          role="alert"
-          className="flex gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-sm"
-        >
-          <TriangleAlert className="mt-0.5 size-5 shrink-0 text-destructive" />
-          <div>
-            <p className="font-semibold">Este CPF já possui cadastro.</p>
-            {dup.walkIn ? (
-              <p className="mt-1">
-                Ele foi cadastrado presencialmente pela equipe. Procure a recepção da ABA para
-                vincular o seu e-mail.
-              </p>
-            ) : dup.maskedEmail ? (
-              <p className="mt-1">
-                Ele está ligado à conta <b>{dup.maskedEmail}</b>. Saia desta conta e{" "}
-                <Link to="/entrar" className="underline">
-                  entre com esse e-mail
-                </Link>
-                .
-              </p>
-            ) : (
-              <p className="mt-1">Procure a equipe da ABA para ajudar com o acesso.</p>
-            )}
-          </div>
-        </div>
+  const dupMessage = dup && (
+    <>
+      <p className="font-semibold">Este CPF já possui cadastro.</p>
+      {dup.walkIn ? (
+        <p className="mt-1">
+          Ele foi cadastrado presencialmente pela equipe. Procure a recepção da ABA para vincular o
+          seu e-mail.
+        </p>
+      ) : dup.maskedEmail ? (
+        <p className="mt-1">
+          Ele está ligado à conta <b>{dup.maskedEmail}</b>. Saia desta conta e{" "}
+          <Link to="/entrar" className="underline">
+            entre com esse e-mail
+          </Link>
+          .
+        </p>
+      ) : (
+        <p className="mt-1">Procure a equipe da ABA para ajudar com o acesso.</p>
       )}
+    </>
+  );
 
-      <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
-        <Field label="CEP" id="cep">
-          <Input
-            id="cep"
-            required
-            inputMode="numeric"
-            placeholder="14780-000"
-            value={f.cep}
-            onChange={set("cep")}
-          />
-        </Field>
-        <Field label="Rua" id="street">
-          <Input id="street" required value={f.street} onChange={set("street")} />
-        </Field>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
-        <Field label="Número" id="number">
-          <Input id="number" required value={f.number} onChange={set("number")} />
-        </Field>
-        <Field label="Bairro" id="neighborhood">
-          <Input id="neighborhood" required value={f.neighborhood} onChange={set("neighborhood")} />
-        </Field>
-      </div>
-      <p className="text-sm text-muted-foreground">Cidade: Barretos / SP</p>
+  return (
+    <form onSubmit={onSubmit} className="grid gap-5">
+      <TutorFields
+        form={f}
+        setForm={(next) => {
+          if (next.cpf !== f.cpf) setDup(null);
+          setF(next);
+        }}
+        cpfLocked={!!tutor}
+        cpfError={dupMessage || undefined}
+        referralItems={itemsOf(catalog.data, "referral", null, f.referral_id)}
+      />
 
       <div>
-        <Label className="mb-2 block">Documento com foto (RG ou CNH)</Label>
+        <Label className="mb-2 block">Outros contatos</Label>
+        <ContactsEditor value={contacts} onChange={setContacts} />
+      </div>
+
+      <div>
+        <Label className="mb-2 block">Documento com foto (RG ou CNH) *</Label>
         {tutor?.doc_path && !file && (
           <p className="mb-2 flex items-center gap-2 text-sm text-success">
             <CheckCircle2 className="size-4" /> Documento já enviado. Envie outro só se quiser
@@ -266,28 +226,5 @@ export function ProfileForm({
         {busy && <Loader2 className="animate-spin" />} {submitLabel}
       </Button>
     </form>
-  );
-}
-
-function Field({
-  label,
-  id,
-  error,
-  hint,
-  children,
-}: {
-  label: string;
-  id: string;
-  error?: string | undefined;
-  hint?: string | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-      {error && <span className="text-sm text-destructive">{error}</span>}
-    </div>
   );
 }

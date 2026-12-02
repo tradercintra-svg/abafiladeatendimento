@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  ageFromBirth,
+  birthFromAge,
+  formatAge,
+  parseTags,
   estimateWait,
   friendlyDbError,
   isProfileComplete,
@@ -120,5 +124,74 @@ describe("mensagens de login", () => {
     expect(authErrorMessage("Token has expired or is invalid")).toContain("Código inválido");
     expect(authErrorMessage("email rate limit exceeded")).toContain("Muitas tentativas");
     expect(authErrorMessage(undefined)).toContain("Tente novamente");
+  });
+});
+
+describe("idade do animal", () => {
+  const hoje = new Date(2026, 10, 25); // 25/11/2026
+  it("calcula anos e meses completos a partir do nascimento", () => {
+    expect(ageFromBirth("2024-05-10", hoje)).toEqual({ years: 2, months: 6 });
+    expect(ageFromBirth("2026-11-01", hoje)).toEqual({ years: 0, months: 0 });
+    expect(ageFromBirth("2025-11-26", hoje)).toEqual({ years: 0, months: 11 });
+  });
+  it("recusa datas vazias, inválidas ou futuras", () => {
+    expect(ageFromBirth("", hoje)).toBeNull();
+    expect(ageFromBirth(null, hoje)).toBeNull();
+    expect(ageFromBirth("10/05/2024", hoje)).toBeNull();
+    expect(ageFromBirth("2027-01-01", hoje)).toBeNull();
+  });
+  it("gera uma data aproximada a partir da idade informada", () => {
+    expect(birthFromAge(2, 6, hoje)).toBe("2024-05-01");
+    expect(birthFromAge(0, 3, hoje)).toBe("2026-08-01");
+    expect(birthFromAge(1, 0, hoje)).toBe("2025-11-01");
+  });
+  it("a idade informada volta como a mesma idade", () => {
+    expect(ageFromBirth(birthFromAge(3, 4, hoje), hoje)).toEqual({ years: 3, months: 4 });
+  });
+  it("escreve a idade em português", () => {
+    expect(formatAge("2024-05-10")).toMatch(/ano/);
+    expect(formatAge("")).toBe("");
+  });
+});
+
+describe("marcações", () => {
+  it("separa por vírgula, tira espaços e repetidos, limita a 10", () => {
+    expect(parseTags("vip, urgente ,VIP")).toEqual(["vip", "urgente"]);
+    expect(parseTags("")).toEqual([]);
+    expect(parseTags(" , ,")).toEqual([]);
+    expect(parseTags(Array.from({ length: 15 }, (_, i) => `t${i}`).join(","))).toHaveLength(10);
+  });
+});
+
+describe("cadastro completo do tutor", () => {
+  const base = {
+    name: "Maria Souza",
+    cpf: "529.982.247-25",
+    phone: "(17) 99999-9999",
+    cep: "14780-000",
+    street: "Rua A",
+    number: "10",
+    neighborhood: "Centro",
+    doc_path: "uid/documento.jpg",
+  };
+  it("aceita os campos novos quando vêm preenchidos ou vazios", () => {
+    expect(
+      profileSchema.safeParse({
+        ...base,
+        birth_date: "1990-05-10",
+        rg: "12.345.678-9",
+        notes: "ok",
+        referral_id: "",
+      }).success,
+    ).toBe(true);
+    expect(profileSchema.safeParse({ ...base, birth_date: "" }).success).toBe(true);
+  });
+  it("recusa nascimento futuro ou mal formatado", () => {
+    expect(profileSchema.safeParse({ ...base, birth_date: "2999-01-01" }).success).toBe(false);
+    expect(profileSchema.safeParse({ ...base, birth_date: "10/05/1990" }).success).toBe(false);
+  });
+  it("recusa observação longa demais e catálogo que não é um id", () => {
+    expect(profileSchema.safeParse({ ...base, notes: "x".repeat(1001) }).success).toBe(false);
+    expect(profileSchema.safeParse({ ...base, referral_id: "abc" }).success).toBe(false);
   });
 });

@@ -23,6 +23,17 @@ const tutorInput = z.object({
   number: z.string().trim().min(1).max(10),
   neighborhood: z.string().trim().min(2).max(80),
   email: z.string().trim().email("E-mail inválido").max(200).or(z.literal("")).optional(),
+  birth_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida")
+    .refine((d) => d <= new Date().toISOString().slice(0, 10), "A data não pode ser futura")
+    .or(z.literal(""))
+    .optional(),
+  rg: z.string().trim().max(20).optional(),
+  referral_id: z.string().uuid().or(z.literal("")).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  active: z.boolean().optional(),
+  tags: z.array(z.string().trim().min(1).max(30)).max(10).optional(),
 });
 
 export type AdminSaveTutorResult =
@@ -56,6 +67,12 @@ export const adminSaveTutor = createServerFn({ method: "POST" })
       street: data.street,
       number: data.number,
       neighborhood: data.neighborhood,
+      birth_date: data.birth_date || null,
+      rg: data.rg || null,
+      referral_id: data.referral_id || null,
+      notes: data.notes || null,
+      active: data.active ?? true,
+      tags: data.tags ?? [],
     };
     const email = data.email?.toLowerCase() || "";
 

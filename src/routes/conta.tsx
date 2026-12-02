@@ -31,6 +31,7 @@ import {
   SERVICES,
   SPECIES,
   STATUS_LABEL,
+  formatAge,
   isProfileComplete,
   type Service,
   type Species,
@@ -222,7 +223,10 @@ function MyAnimals({ tutorId }: { tutorId: string }) {
               )}
               <div className="flex-1">
                 <p className="font-medium">{a.name}</p>
-                <p className="text-sm text-muted-foreground">{SPECIES[a.species as Species]}</p>
+                <p className="text-sm text-muted-foreground">
+                  {SPECIES[a.species as Species]}
+                  {formatAge(a.birth_date) && ` · ${formatAge(a.birth_date)}`}
+                </p>
               </div>
               <Button
                 variant="ghost"

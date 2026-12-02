@@ -48,6 +48,13 @@ export async function purgeTutor(tutorId: string): Promise<void> {
     await supabaseAdmin.storage.from("documents").remove(files.map((f) => `${folder}/${f.name}`));
   }
 
+  const { data: photos } = await supabaseAdmin.storage.from("animal-photos").list(folder);
+  if (photos?.length) {
+    await supabaseAdmin.storage
+      .from("animal-photos")
+      .remove(photos.map((f) => `${folder}/${f.name}`));
+  }
+
   const del = await supabaseAdmin.from("tutors").delete().eq("id", tutor.id);
   if (del.error) throw new Error("Falha ao excluir o cadastro");
 

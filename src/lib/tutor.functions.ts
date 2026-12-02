@@ -3,6 +3,12 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isValidCpf, isWalkInEmail, maskEmail, onlyDigits } from "./queue";
 
+const optionalDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida")
+  .refine((d) => d <= new Date().toISOString().slice(0, 10), "A data não pode ser futura")
+  .or(z.literal(""));
+
 export const profileSchema = z.object({
   name: z.string().trim().min(3, "Informe o nome completo").max(120),
   cpf: z.string().trim().refine(isValidCpf, "CPF inválido"),
@@ -15,6 +21,10 @@ export const profileSchema = z.object({
   number: z.string().trim().min(1).max(10),
   neighborhood: z.string().trim().min(2).max(80),
   doc_path: z.string().trim().min(1, "Anexe o documento com foto").max(300),
+  birth_date: optionalDate.optional(),
+  rg: z.string().trim().max(20).optional(),
+  referral_id: z.string().uuid().or(z.literal("")).optional(),
+  notes: z.string().trim().max(1000).optional(),
 });
 
 export type SaveProfileResult =
@@ -74,6 +84,10 @@ export const saveTutorProfile = createServerFn({ method: "POST" })
       number: data.number,
       neighborhood: data.neighborhood,
       doc_path: data.doc_path,
+      birth_date: data.birth_date || null,
+      rg: data.rg || null,
+      referral_id: data.referral_id || null,
+      notes: data.notes || null,
     };
 
     if (mine) {
@@ -125,7 +139,7 @@ export const deleteMyAnimal = createServerFn({ method: "POST" })
     // A leitura usa o login do tutor, então a regra de segurança só devolve animais dele.
     const { data: animal } = await supabase
       .from("animals")
-      .select("id")
+      .select("id, photo_path")
       .eq("id", data.id)
       .maybeSingle();
     if (!animal) throw new Error("Animal não encontrado no seu cadastro.");
@@ -138,5 +152,7 @@ export const deleteMyAnimal = createServerFn({ method: "POST" })
       throw new Error("Este animal tem uma senha ativa. Cancele-a antes de excluir.");
     const { error } = await supabaseAdmin.from("animals").delete().eq("id", animal.id);
     if (error) throw new Error("Não foi possível excluir o animal");
+    if (animal.photo_path)
+      await supabaseAdmin.storage.from("animal-photos").remove([animal.photo_path]);
     return { ok: true };
   });

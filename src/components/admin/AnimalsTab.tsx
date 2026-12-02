@@ -13,11 +13,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { SPECIES, friendlyDbError, maskCpf, onlyDigits, type Species } from "@/lib/queue";
+import {
+  SPECIES,
+  formatAge,
+  friendlyDbError,
+  maskCpf,
+  onlyDigits,
+  type Species,
+} from "@/lib/queue";
 
 type AnimalRow = Tables<"animals"> & { tutors: { name: string | null; cpf: string } | null };
 
@@ -57,6 +65,8 @@ export function AnimalsTab({ isAdmin }: { isAdmin: boolean }) {
     return (animals.data ?? []).filter(
       (a) =>
         a.name.toLowerCase().includes(q) ||
+        (a.microchip ?? "").toLowerCase().includes(q) ||
+        a.tags.some((g) => g.toLowerCase().includes(q)) ||
         (a.tutors?.name ?? "").toLowerCase().includes(q) ||
         (digits.length > 0 && (a.tutors?.cpf ?? "").includes(digits)),
     );
@@ -83,6 +93,8 @@ export function AnimalsTab({ isAdmin }: { isAdmin: boolean }) {
       toast.error(friendlyDbError(error));
       return;
     }
+    if (toDelete.photo_path)
+      await supabase.storage.from("animal-photos").remove([toDelete.photo_path]);
     toast.success("Animal excluído");
     setToDelete(null);
     refresh();
@@ -98,7 +110,7 @@ export function AnimalsTab({ isAdmin }: { isAdmin: boolean }) {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar animal, tutor ou CPF"
+              placeholder="Buscar animal, tutor, CPF, chip ou marcação"
               className="pl-9"
             />
           </div>
@@ -125,7 +137,13 @@ export function AnimalsTab({ isAdmin }: { isAdmin: boolean }) {
                   {a.name}{" "}
                   <span className="font-normal text-muted-foreground">
                     ({SPECIES[a.species as Species]})
+                    {formatAge(a.birth_date) && ` · ${formatAge(a.birth_date)}`}
                   </span>
+                  {!a.active && (
+                    <Badge variant="secondary" className="ml-2">
+                      Inativo
+                    </Badge>
+                  )}
                 </p>
                 <p className="truncate text-sm text-muted-foreground">
                   Tutor: {a.tutors?.name ?? "—"} · {a.tutors ? maskCpf(a.tutors.cpf) : ""}
@@ -154,6 +172,7 @@ export function AnimalsTab({ isAdmin }: { isAdmin: boolean }) {
         </ul>
       )}
       <AnimalFormDialog
+        staff
         open={form.open}
         animal={form.animal}
         tutorOptions={tutorOptions.data ?? []}

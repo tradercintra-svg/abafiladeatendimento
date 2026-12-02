@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { AbaHeader } from "@/components/AbaHeader";
 import { SignOutButton } from "@/components/AccountMenu";
 import { AnimalsTab } from "@/components/admin/AnimalsTab";
+import { CatalogTab } from "@/components/admin/CatalogTab";
 import { HistoryTab } from "@/components/admin/HistoryTab";
 import { QueueTab } from "@/components/admin/QueueTab";
 import { SettingsTab } from "@/components/admin/SettingsTab";
@@ -246,6 +247,7 @@ function Panel({ role, userId }: { role: "admin" | "staff"; userId: string }) {
             <TabsTrigger value="tutores">Tutores</TabsTrigger>
             <TabsTrigger value="animais">Animais</TabsTrigger>
             <TabsTrigger value="historico">Histórico</TabsTrigger>
+            <TabsTrigger value="listas">Listas</TabsTrigger>
             {isAdmin && <TabsTrigger value="equipe">Equipe</TabsTrigger>}
             {isAdmin && <TabsTrigger value="config">Configurações</TabsTrigger>}
           </TabsList>
@@ -260,6 +262,9 @@ function Panel({ role, userId }: { role: "admin" | "staff"; userId: string }) {
           </TabsContent>
           <TabsContent value="historico">
             <HistoryTab isAdmin={isAdmin} />
+          </TabsContent>
+          <TabsContent value="listas">
+            <CatalogTab isAdmin={isAdmin} />
           </TabsContent>
           {isAdmin && (
             <TabsContent value="equipe">

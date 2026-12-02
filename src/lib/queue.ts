@@ -121,3 +121,53 @@ export function friendlyDbError(
   if (err.code === "42501") return "Você não tem permissão para fazer isso.";
   return err.message || "Erro inesperado";
 }
+
+/** Idade em anos e meses completos a partir da data de nascimento (AAAA-MM-DD). */
+export function ageFromBirth(
+  birth: string | null | undefined,
+  today = new Date(),
+): { years: number; months: number } | null {
+  if (!birth || !/^\d{4}-\d{2}-\d{2}$/.test(birth)) return null;
+  const [y, m, d] = birth.split("-").map(Number) as [number, number, number];
+  let months = (today.getFullYear() - y) * 12 + (today.getMonth() + 1 - m);
+  if (today.getDate() < d) months -= 1;
+  if (months < 0) return null;
+  return { years: Math.floor(months / 12), months: months % 12 };
+}
+
+/** Data de nascimento aproximada (dia 1 do mês) a partir da idade informada. */
+export function birthFromAge(years: number, months: number, today = new Date()): string {
+  const total = Math.max(0, Math.floor(years)) * 12 + Math.max(0, Math.floor(months));
+  const d = new Date(today.getFullYear(), today.getMonth() - total, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+}
+
+export function formatAge(birth: string | null | undefined): string {
+  const a = ageFromBirth(birth);
+  if (!a) return "";
+  const parts: string[] = [];
+  if (a.years) parts.push(`${a.years} ${a.years === 1 ? "ano" : "anos"}`);
+  if (a.months || !a.years) parts.push(`${a.months} ${a.months === 1 ? "mês" : "meses"}`);
+  return parts.join(" e ");
+}
+
+/** "vip, urgente ,VIP" -> ["vip", "urgente"] (sem repetidos, até 10 etiquetas). */
+export function parseTags(input: string): string[] {
+  const unique = new Map<string, string>();
+  for (const raw of input.split(",")) {
+    const t = raw.trim().slice(0, 30);
+    if (t && !unique.has(t.toLowerCase())) unique.set(t.toLowerCase(), t);
+  }
+  return [...unique.values()].slice(0, 10);
+}
+
+export const CONTACT_TYPES = {
+  whatsapp: "WhatsApp",
+  celular: "Celular",
+  telefone: "Telefone",
+  email: "E-mail",
+  outro: "Outro",
+} as const;
+export type ContactType = keyof typeof CONTACT_TYPES;
+
+export const SEX_LABEL = { macho: "Macho", femea: "Fêmea" } as const;

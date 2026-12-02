@@ -1,9 +1,23 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Cat, Dog, Eye, FileText, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import {
+  Bell,
+  Cat,
+  Dog,
+  Eye,
+  FileText,
+  Heart,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AnimalFormDialog } from "@/components/AnimalFormDialog";
+import { ContactsEditor } from "@/components/ContactsEditor";
+import { TutorFields, tutorToForm, type TutorFormState } from "@/components/TutorFields";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,21 +28,27 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { adminDeleteTutor, adminGetTutorEmail, adminSaveTutor } from "@/lib/admin.functions";
+import { itemsOf, useCatalog } from "@/lib/catalog";
+import { saveContacts, type ContactDraft } from "@/lib/contacts";
 import { DOC_TYPES, MAX_DOC_BYTES, docExt } from "@/lib/documents";
 import {
+  CONTACT_TYPES,
   SPECIES,
+  formatAge,
   isValidCpf,
-  maskCep,
   maskCpf,
-  maskPhone,
   onlyDigits,
+  parseTags,
+  type ContactType,
   type Species,
 } from "@/lib/queue";
 
@@ -72,6 +92,7 @@ export function TutorsTab({ isAdmin }: { isAdmin: boolean }) {
     return (tutors.data ?? []).filter(
       (t) =>
         (t.name ?? "").toLowerCase().includes(q) ||
+        t.tags.some((g) => g.toLowerCase().includes(q)) ||
         (digits.length > 0 &&
           (t.cpf.includes(digits) || onlyDigits(t.phone ?? "").includes(digits))),
     );
@@ -81,6 +102,8 @@ export function TutorsTab({ isAdmin }: { isAdmin: boolean }) {
     qc.invalidateQueries({ queryKey: ["admin-tutors"] });
     qc.invalidateQueries({ queryKey: ["admin-animal-counts"] });
     qc.invalidateQueries({ queryKey: ["admin-animals"] });
+    qc.invalidateQueries({ queryKey: ["admin-tutor-options"] });
+    qc.invalidateQueries({ queryKey: ["contacts"] });
   };
 
   return (
@@ -93,7 +116,7 @@ export function TutorsTab({ isAdmin }: { isAdmin: boolean }) {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por nome, CPF ou telefone"
+              placeholder="Buscar por nome, CPF, telefone ou marcação"
               className="pl-9"
             />
           </div>
@@ -112,7 +135,15 @@ export function TutorsTab({ isAdmin }: { isAdmin: boolean }) {
           {filtered.map((t) => (
             <li key={t.id} className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{t.name ?? "Sem nome"}</p>
+                <p className="flex flex-wrap items-center gap-2 truncate font-medium">
+                  {t.name ?? "Sem nome"}
+                  {!t.active && <Badge variant="secondary">Inativo</Badge>}
+                  {t.tags.map((g) => (
+                    <Badge key={g} variant="outline">
+                      {g}
+                    </Badge>
+                  ))}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   {maskCpf(t.cpf)} · {t.phone ?? "sem telefone"} ·{" "}
                   {animalCounts.data?.get(t.id) ?? 0} animal(is)
@@ -162,8 +193,8 @@ export function TutorsTab({ isAdmin }: { isAdmin: boolean }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir {toDelete?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Apaga o cadastro, o documento e os animais deste tutor, cancela senhas ativas e remove
-              os dados pessoais do histórico. Não dá para desfazer.
+              Apaga o cadastro, o documento, os contatos, os animais e as fotos deste tutor, cancela
+              senhas ativas e remove os dados pessoais do histórico. Não dá para desfazer.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -206,46 +237,55 @@ function TutorFormDialog({
   onSaved: () => void;
 }) {
   const save = useServerFn(adminSaveTutor);
-  const [f, setF] = useState({
-    name: "",
-    cpf: "",
-    phone: "",
-    cep: "",
-    street: "",
-    number: "",
-    neighborhood: "",
-    email: "",
-  });
+  const catalog = useCatalog();
+  const [f, setF] = useState<TutorFormState>(() => tutorToForm(tutor));
+  const [email, setEmail] = useState("");
+  const [active, setActive] = useState(true);
+  const [tags, setTags] = useState("");
+  const [contacts, setContacts] = useState<ContactDraft[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const saved = useQuery({
+    queryKey: ["contacts", tutor?.id],
+    enabled: open && !!tutor,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tutor_contacts")
+        .select("*")
+        .eq("tutor_id", tutor!.id)
+        .order("created_at");
+      if (error) throw error;
+      return data;
+    },
+  });
+
   useEffect(() => {
     if (!open) return;
-    setF({
-      name: tutor?.name ?? "",
-      cpf: maskCpf(tutor?.cpf ?? ""),
-      phone: tutor?.phone ?? "",
-      cep: tutor?.cep ?? "",
-      street: tutor?.street ?? "",
-      number: tutor?.number ?? "",
-      neighborhood: tutor?.neighborhood ?? "",
-      email: "",
-    });
+    setF(tutorToForm(tutor));
+    setEmail("");
+    setActive(tutor?.active ?? true);
+    setTags((tutor?.tags ?? []).join(", "));
     setFile(null);
     setError(null);
+    if (!tutor) setContacts([]);
   }, [open, tutor]);
 
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    let v = e.target.value;
-    if (k === "cpf") {
-      v = maskCpf(v);
-      setError(null);
+  useEffect(() => {
+    if (saved.data) {
+      setContacts(
+        saved.data.map((c) => ({
+          id: c.id,
+          type: c.type as ContactType,
+          value: c.value,
+          notes: c.notes ?? "",
+          notify: c.notify,
+          is_primary: c.is_primary,
+        })),
+      );
     }
-    if (k === "phone") v = maskPhone(v);
-    if (k === "cep") v = maskCep(v);
-    setF((p) => ({ ...p, [k]: v }));
-  };
+  }, [saved.data]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -267,7 +307,9 @@ function TutorFormDialog({
     }
     setBusy(true);
     try {
-      const res = await save({ data: { ...f, ...(tutor ? { id: tutor.id } : {}) } });
+      const res = await save({
+        data: { ...f, email, active, tags: parseTags(tags), ...(tutor ? { id: tutor.id } : {}) },
+      });
       if (!res.ok) {
         setError(res.message);
         return;
@@ -284,6 +326,7 @@ function TutorFormDialog({
           .eq("id", res.id);
         if (e2) throw new Error("Tutor salvo, mas o documento não foi vinculado");
       }
+      if (!tutor || saved.isSuccess) await saveContacts(res.id, contacts);
       toast.success(tutor ? "Tutor atualizado" : "Tutor cadastrado");
       onOpenChange(false);
       onSaved();
@@ -297,70 +340,60 @@ function TutorFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {tutor ? "Editar tutor" : "Novo tutor (atendimento presencial)"}
           </DialogTitle>
         </DialogHeader>
-        <form onSubmit={onSubmit} className="grid gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="t-name">Nome completo</Label>
-            <Input id="t-name" required value={f.name} onChange={set("name")} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="t-cpf">CPF</Label>
-              <Input
-                id="t-cpf"
-                required
-                inputMode="numeric"
-                value={f.cpf}
-                onChange={set("cpf")}
-                aria-invalid={!!error || (f.cpf.length === 14 && !isValidCpf(f.cpf))}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="t-phone">Telefone</Label>
-              <Input
-                id="t-phone"
-                required
-                inputMode="tel"
-                value={f.phone}
-                onChange={set("phone")}
-              />
-            </div>
-          </div>
-          {error && (
-            <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
-              {error}
+        <form onSubmit={onSubmit} className="grid gap-4">
+          <label className="flex items-center justify-between rounded-2xl bg-muted p-3 text-sm font-medium">
+            Cadastro {active ? "ativo" : "inativo"}
+            <Switch checked={active} onCheckedChange={setActive} aria-label="Cadastro ativo" />
+          </label>
+          {!active && (
+            <p className="-mt-2 text-xs text-muted-foreground">
+              Cadastro inativo não consegue retirar senha.
             </p>
           )}
-          <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
-            <div className="grid gap-1.5">
-              <Label htmlFor="t-cep">CEP</Label>
-              <Input id="t-cep" required inputMode="numeric" value={f.cep} onChange={set("cep")} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="t-street">Rua</Label>
-              <Input id="t-street" required value={f.street} onChange={set("street")} />
-            </div>
+
+          <TutorFields
+            form={f}
+            setForm={(n) => {
+              if (n.cpf !== f.cpf) setError(null);
+              setF(n);
+            }}
+            referralItems={itemsOf(catalog.data, "referral", null, f.referral_id)}
+            canAddCatalog
+            cpfError={error ?? undefined}
+          />
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="t-tags">Marcações (separe por vírgula)</Label>
+            <Input
+              id="t-tags"
+              value={tags}
+              onChange={(e) => setTags(e.target.value)}
+              placeholder="ex.: voluntário, doador"
+            />
+            <span className="text-xs text-muted-foreground">Visíveis só para a equipe.</span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
-            <div className="grid gap-1.5">
-              <Label htmlFor="t-number">Número</Label>
-              <Input id="t-number" required value={f.number} onChange={set("number")} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="t-nb">Bairro</Label>
-              <Input id="t-nb" required value={f.neighborhood} onChange={set("neighborhood")} />
-            </div>
+
+          <div>
+            <Label className="mb-2 block">Outros contatos</Label>
+            <ContactsEditor value={contacts} onChange={setContacts} />
           </div>
+
           <div className="grid gap-1.5">
             <Label htmlFor="t-email">
               {tutor ? "Novo e-mail de acesso (em branco = manter)" : "E-mail de acesso (opcional)"}
             </Label>
-            <Input id="t-email" type="email" value={f.email} onChange={set("email")} />
+            <Input
+              id="t-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
             <span className="text-xs text-muted-foreground">
               Com e-mail, o tutor entra depois pelo código enviado a ele e já encontra o cadastro
               pronto.
@@ -396,6 +429,7 @@ function TutorViewDialog({
   onChanged: () => void;
 }) {
   const getEmail = useServerFn(adminGetTutorEmail);
+  const catalog = useCatalog();
   const animals = useQuery({
     queryKey: ["admin-tutor-animals", tutor?.id],
     enabled: !!tutor,
@@ -405,6 +439,19 @@ function TutorViewDialog({
         .select("*")
         .eq("tutor_id", tutor!.id)
         .order("name");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const contacts = useQuery({
+    queryKey: ["contacts", tutor?.id],
+    enabled: !!tutor,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tutor_contacts")
+        .select("*")
+        .eq("tutor_id", tutor!.id)
+        .order("created_at");
       if (error) throw error;
       return data;
     },
@@ -425,6 +472,7 @@ function TutorViewDialog({
     { open: false, animal: null },
   );
   const isPdf = tutor?.doc_path?.endsWith(".pdf");
+  const referral = (catalog.data ?? []).find((i) => i.id === tutor?.referral_id)?.name;
 
   return (
     <Dialog open={!!tutor} onOpenChange={(o) => !o && onClose()}>
@@ -432,11 +480,35 @@ function TutorViewDialog({
         {tutor && (
           <>
             <DialogHeader>
-              <DialogTitle className="font-display text-2xl text-primary">{tutor.name}</DialogTitle>
+              <DialogTitle className="font-display text-2xl text-primary">
+                {tutor.name}{" "}
+                {!tutor.active && (
+                  <Badge variant="secondary" className="align-middle">
+                    Inativo
+                  </Badge>
+                )}
+              </DialogTitle>
             </DialogHeader>
+            {tutor.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {tutor.tags.map((g) => (
+                  <Badge key={g} variant="outline">
+                    {g}
+                  </Badge>
+                ))}
+              </div>
+            )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <dt className="text-muted-foreground">CPF</dt>
               <dd>{maskCpf(tutor.cpf)}</dd>
+              <dt className="text-muted-foreground">RG</dt>
+              <dd>{tutor.rg || "—"}</dd>
+              <dt className="text-muted-foreground">Nascimento</dt>
+              <dd>
+                {tutor.birth_date
+                  ? new Date(`${tutor.birth_date}T00:00:00`).toLocaleDateString("pt-BR")
+                  : "—"}
+              </dd>
               <dt className="text-muted-foreground">Telefone</dt>
               <dd>{tutor.phone}</dd>
               <dt className="text-muted-foreground">E-mail</dt>
@@ -453,7 +525,41 @@ function TutorViewDialog({
               <dd>
                 {tutor.street}, {tutor.number} — {tutor.neighborhood}, Barretos/SP · CEP {tutor.cep}
               </dd>
+              <dt className="text-muted-foreground">Como conheceu</dt>
+              <dd>{referral ?? "—"}</dd>
+              {tutor.notes && (
+                <>
+                  <dt className="text-muted-foreground">Observações</dt>
+                  <dd className="whitespace-pre-wrap">{tutor.notes}</dd>
+                </>
+              )}
             </dl>
+
+            {(contacts.data ?? []).length > 0 && (
+              <div>
+                <p className="mb-2 text-sm font-semibold">Outros contatos</p>
+                <ul className="grid gap-1.5">
+                  {contacts.data!.map((c) => (
+                    <li
+                      key={c.id}
+                      className="flex items-center gap-2 rounded-xl bg-muted p-2.5 text-sm"
+                    >
+                      <span className="flex-1">
+                        <b>{CONTACT_TYPES[c.type as ContactType]}:</b> {c.value}
+                        {c.notes && <span className="text-muted-foreground"> — {c.notes}</span>}
+                      </span>
+                      {c.notify && (
+                        <Bell className="size-4 text-success" aria-label="Aceita avisos" />
+                      )}
+                      {c.is_primary && (
+                        <Heart className="size-4 text-primary" aria-label="Contato principal" />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <div>
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-sm font-semibold">Animais</p>
@@ -481,6 +587,12 @@ function TutorViewDialog({
                       )}
                       <span className="flex-1">
                         {a.name} ({SPECIES[a.species as Species]})
+                        {formatAge(a.birth_date) && ` · ${formatAge(a.birth_date)}`}
+                        {!a.active && (
+                          <Badge variant="secondary" className="ml-2">
+                            Inativo
+                          </Badge>
+                        )}
                       </span>
                       <Button
                         size="icon"
@@ -524,6 +636,7 @@ function TutorViewDialog({
               open={animalForm.open}
               animal={animalForm.animal}
               tutorId={tutor.id}
+              staff
               onOpenChange={(o) => setAnimalForm((p) => ({ ...p, open: o }))}
               onSaved={() => {
                 animals.refetch();

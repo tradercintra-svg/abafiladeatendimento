@@ -157,15 +157,18 @@ export type Database = {
       settings: {
         Row: {
           avg_minutes: number
+          daily_limit: number | null
           id: number
         }
         ComputedFields: never
         Insert: {
           avg_minutes?: number
+          daily_limit?: number | null
           id?: number
         }
         Update: {
           avg_minutes?: number
+          daily_limit?: number | null
           id?: number
         }
         Relationships: []
@@ -429,6 +432,16 @@ export type Database = {
       is_staff_or_admin: { Args: { _user_id: string }; Returns: boolean }
       next_ticket_code: { Args: { _service: string }; Returns: string }
       owns_tutor: { Args: { _tutor_id: string }; Returns: boolean }
+      queue_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          avg_minutes: number
+          daily_limit: number
+          issued_today: number
+          remaining: number
+          waiting: number
+        }[]
+      }
       staff_create_ticket: {
         Args: { p_animal_id: string; p_service: string; p_tutor_id: string }
         Returns: {
@@ -436,6 +449,10 @@ export type Database = {
           id: string
           status: string
         }[]
+      }
+      tickets_issued_today: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
     }
     Enums: {

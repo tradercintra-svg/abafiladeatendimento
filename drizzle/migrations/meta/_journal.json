@@ -50,6 +50,13 @@
       "when": 1796263865499,
       "tag": "0006_lock_first_admin_and_tighten_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796297272715,
+      "tag": "0007_daily_ticket_limit",
+      "breakpoints": true
     }
   ]
 }

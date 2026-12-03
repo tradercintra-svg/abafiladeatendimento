@@ -11,6 +11,7 @@ import {
   QrCode,
   UserX,
   Users,
+  Ticket,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { SERVICES, SPECIES, type Service, type Species } from "@/lib/queue";
 import { QrDialog } from "./QrDialog";
+import { WalkInTicketDialog } from "./WalkInTicketDialog";
 import { Stat } from "./Stat";
 import { TicketDialog } from "./TicketDialog";
 
@@ -69,6 +71,7 @@ export function QueueTab() {
   const [filter, setFilter] = useState<"all" | Service>("all");
   const [selected, setSelected] = useState<Ticket | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const [walkIn, setWalkIn] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const list = tickets.data ?? [];
@@ -109,6 +112,9 @@ export function QueueTab() {
 
   return (
     <div className="grid gap-5">
+      <Button onClick={() => setWalkIn(true)} size="lg" className="h-14 rounded-2xl text-lg">
+        <Ticket className="size-6" /> Nova senha presencial (balcão)
+      </Button>
       <div className="grid grid-cols-3 gap-3">
         <Stat icon={<Activity />} label="Atendimentos hoje" value={total} />
         <Stat icon={<Users />} label="Aguardando agora" value={waiting.length} />
@@ -228,6 +234,7 @@ export function QueueTab() {
 
       <TicketDialog ticket={selected} onClose={() => setSelected(null)} />
       <QrDialog open={qrOpen} onOpenChange={setQrOpen} />
+      <WalkInTicketDialog open={walkIn} onOpenChange={setWalkIn} />
     </div>
   );
 }

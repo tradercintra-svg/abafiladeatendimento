@@ -17,6 +17,7 @@ import {
   WALK_IN_EMAIL_DOMAIN,
 } from "./queue";
 import { authErrorMessage } from "./auth-errors";
+import { buildSlipHtml, escapeHtml } from "./print-ticket";
 import { profileSchema } from "./tutor.functions";
 
 describe("regras da fila", () => {
@@ -193,5 +194,38 @@ describe("cadastro completo do tutor", () => {
   it("recusa observação longa demais e catálogo que não é um id", () => {
     expect(profileSchema.safeParse({ ...base, notes: "x".repeat(1001) }).success).toBe(false);
     expect(profileSchema.safeParse({ ...base, referral_id: "abc" }).success).toBe(false);
+  });
+});
+
+describe("comprovante de senha impresso", () => {
+  const data = {
+    code: "VET-007",
+    tutorName: "Maria <b>Souza</b> & Filhos",
+    animalName: 'Rex "o grande"',
+    serviceLabel: "Consulta",
+    createdAt: new Date(2026, 11, 2, 9, 30),
+    ahead: 3,
+    waitMinutes: 45,
+  };
+  it("escapa o que vem do cadastro, para não virar HTML na impressão", () => {
+    expect(escapeHtml("<script>alert('x')</script>")).toBe(
+      "&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;",
+    );
+    const html = buildSlipHtml(data);
+    expect(html).not.toContain("<b>Souza</b>");
+    expect(html).toContain("Maria &lt;b&gt;Souza&lt;/b&gt; &amp; Filhos");
+    expect(html).toContain("Rex &quot;o grande&quot;");
+  });
+  it("mostra o código, quantas pessoas estão na frente e a espera", () => {
+    const html = buildSlipHtml(data);
+    expect(html).toContain("VET-007");
+    expect(html).toContain("<b>3</b>");
+    expect(html).toContain("45 min");
+  });
+  it("avisa quando é o próximo e omite a fila quando não se sabe", () => {
+    expect(buildSlipHtml({ ...data, ahead: 0 })).toContain("próximo a ser chamado");
+    expect(buildSlipHtml({ ...data, ahead: null, waitMinutes: null })).not.toContain(
+      "Pessoas na sua frente",
+    );
   });
 });

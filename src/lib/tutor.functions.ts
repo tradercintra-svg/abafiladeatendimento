@@ -137,10 +137,12 @@ export const deleteMyAnimal = createServerFn({ method: "POST" })
     const { supabase } = context;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // A leitura usa o login do tutor, então a regra de segurança só devolve animais dele.
+    // Confere o dono explicitamente: staff também lê todos os animais pela regra de segurança.
     const { data: animal } = await supabase
       .from("animals")
-      .select("id, photo_path")
+      .select("id, photo_path, tutors!inner(user_id)")
       .eq("id", data.id)
+      .eq("tutors.user_id", context.userId)
       .maybeSingle();
     if (!animal) throw new Error("Animal não encontrado no seu cadastro.");
     const { count } = await supabaseAdmin

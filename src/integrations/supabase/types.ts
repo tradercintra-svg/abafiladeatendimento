@@ -429,6 +429,14 @@ export type Database = {
       is_staff_or_admin: { Args: { _user_id: string }; Returns: boolean }
       next_ticket_code: { Args: { _service: string }; Returns: string }
       owns_tutor: { Args: { _tutor_id: string }; Returns: boolean }
+      staff_create_ticket: {
+        Args: { p_animal_id: string; p_service: string; p_tutor_id: string }
+        Returns: {
+          code: string
+          id: string
+          status: string
+        }[]
+      }
     }
     Enums: {
       app_role: "staff" | "admin"
